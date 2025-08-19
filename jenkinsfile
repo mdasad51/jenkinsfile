@@ -1,0 +1,50 @@
+pipeline{
+    agent any
+    environment {
+        GIT_REPO_NAME = "DevOps-Project-Swiggy"
+        GIT_USER_NAME = "mdasad51"
+    }
+    stages{
+        stage("Code Checkout"){
+            steps{
+            git url: "https://github.com/mdasad51/DevOps-Project-Swiggy.git", branch: "master" 
+            echo "Code checkout successfully"
+            }
+        }
+        stage("Image Build"){
+            steps{
+            sh "docker build -t demo-img ."
+            echo "image build successfully"
+            }
+        }
+        stage("Image Push to Docker Hub"){
+            steps{
+            withCredentials([usernamePassword(credentialsId:"docker", passwordVariable:"dockerPass", usernameVariable:"dockerUser")]){
+              sh "docker login -u ${env.dockerUser} -p ${env.dockerPass}"
+              sh "docker tag demo-img ${env.dockerUser}/demo-img:${BUILD_NUMBER}"
+              sh "docker tag demo-img ${env.dockerUser}/demo-img:latest"
+              sh "docker push ${env.dockerUser}/demo-img:${BUILD_NUMBER}"
+              sh " docker push ${env.dockerUser}/demo-img:latest"
+             echo "Image Push Successfully"
+            }
+            }
+        }
+        stage("Image Updater"){
+             steps {
+            withCredentials([string(credentialsId: 'github', variable: 'GITHUB_TOKEN')]) {
+            sh """
+                git config user.email "asadkhan.@gmail.com"
+                git config user.name "Asad Khan"
+
+                # Update only the tag part, no placeholder needed
+                sed -i "s#\\(asadkhan03/demo-img:\\).*#\\1${BUILD_NUMBER}#g" ArgoCD/deployment.yml
+
+                git add ArgoCD/deployment.yml
+                git commit -m "Update image tag to ${BUILD_NUMBER}" || echo "No changes to commit"
+                git push https://${GITHUB_TOKEN}@github.com/${GIT_USER_NAME}/${GIT_REPO_NAME} HEAD:master
+            """
+               }
+              }
+        }
+    }
+}
